@@ -436,20 +436,29 @@ static void Video_DrawScreen_Nearest_Neighbor(void)
 	int pitch;
 	int x, y;
 	uint32 * p;
+	SDL_Rect rect;
+	SDL_Rect * prect = NULL;
 
 	gfx_screen8 += (s_screenOffset << 2);
-	if (SDL_LockTexture(s_texture, NULL, (void **)&pixels, &pitch) != 0) {
+	if (!s_screen_needrepaint && area && (area->left > 0 || area->top > 0 || area->right < SCREEN_WIDTH || area->bottom < SCREEN_HEIGHT)) {
+		rect.x = area->left;
+		rect.y = area->top;
+		rect.w = area->right - area->left;
+		rect.h = area->bottom - area->top;
+		prect = &rect;
+	}
+	/* The locked pixels are write-only : they do not have to contain the old
+	 * texture data. So only lock the area which is completely rewritten. */
+	if (SDL_LockTexture(s_texture, prect, (void **)&pixels, &pitch) != 0) {
 		Error("Could not set lock texture: %s\n", SDL_GetError());
 		return;
 	}
-	if (!s_screen_needrepaint && area && (area->left > 0 || area->top > 0 || area->right < SCREEN_WIDTH || area->bottom < SCREEN_HEIGHT)) {
-		int spitch = SCREEN_WIDTH - area->right + area->left;
-		pixels += pitch * area->top;
+	if (prect != NULL) {
+		int spitch = SCREEN_WIDTH - rect.w;
 		gfx_screen8 += SCREEN_WIDTH * area->top + area->left;
-		for (y = area->top; y < area->bottom; y++) {
+		for (y = 0; y < rect.h; y++) {
 			p = (uint32 *)pixels;
-			p += area->left;
-			for (x = area->left; x < area->right; x++) {
+			for (x = 0; x < rect.w; x++) {
 				*p++ = s_palette[*gfx_screen8++];
 			}
 			gfx_screen8 += spitch;
